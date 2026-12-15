@@ -2,13 +2,17 @@
 pipeline {
     agent any
 
+    options {
+        disableConcurrentBuilds()
+    }
+
     environment {
         IMAGE_NAME = 'scniranjan/aws-devops-cicd'
         DOCKER_CLI = 'C:\\Users\\niran\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
+        KUBECTL_CLI = 'C:\\Users\\niran\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\kubectl.exe'
     }
 
     stages {
-
         stage('Checkout') {
             steps {
                 checkout scm
@@ -22,8 +26,6 @@ pipeline {
             }
         }
 
-       
-        
         stage('Test Application') {
             steps {
                 bat '"%DOCKER_CLI%" rm -f aws-devops-ci-test 2>NUL || exit /B 0'
@@ -32,11 +34,9 @@ pipeline {
 
                 bat 'powershell -NoProfile -Command "Start-Sleep -Seconds 5"'
 
-                 bat '''powershell -NoProfile -Command "$r = Invoke-RestMethod http://localhost:5001/health; if ($r.status -ne 'Healthy') { exit 1 }"'''
+                bat '''powershell -NoProfile -Command "$r = Invoke-RestMethod http://localhost:5001/health; if ($r.status -ne 'Healthy') { exit 1 }"'''
             }
         }
-
-
 
         stage('Push to Docker Hub') {
             steps {
@@ -55,6 +55,31 @@ pipeline {
 
                     bat '"%DOCKER_CLI%" logout'
                 }
+            }
+        }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                withCredentials([
+                    file(
+                        credentialsId: 'kubeconfig-local',
+                        variable: 'KUBECONFIG'
+                    )
+                ]) {
+                    bat '"%KUBECTL_CLI%" --context=docker-desktop set image deployment/aws-devops-app aws-devops-cicd=%IMAGE_NAME%:%BUILD_NUMBER%'
+
+                    bat '"%KUBECTL_CLI%" --context=docker-desktop rollout status deployment/aws-devops-app --timeout=180s'
+
+                    bat '"%KUBECTL_CLI%" --context=docker-desktop get pods'
+
+                    bat '"%KUBECTL_CLI%" --context=docker-desktop get services'
+                }
+            }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                bat '''powershell -NoProfile -Command "$r = Invoke-RestMethod http://localhost:30298/health; if ($r.status -ne 'Healthy') { exit 1 }; Write-Output 'Application is Healthy'"'''
             }
         }
     }
