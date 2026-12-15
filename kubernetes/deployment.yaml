@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aws-devops-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aws-devops-app
+  template:
+    metadata:
+      labels:
+        app: aws-devops-app
+    spec:
+      containers:
+        - name: aws-devops-cicd
+          image: scniranjan/aws-devops-cicd:6
+          ports:
+            - containerPort: 5000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 5000
+            initialDelaySeconds: 10
+            periodSeconds: 10
